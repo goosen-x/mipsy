@@ -1,14 +1,14 @@
 # Деплой mipsy на VPS
 
-Прототип живёт на VPS `91.197.99.37` в Docker-контейнере и доступен по адресу **https://mipsy.mskacademy.ru**
+Прототип живёт на VPS `91.197.99.37` в Docker-контейнере и доступен по адресу **https://psyo.ru**
 
 ## Домен и HTTPS
 
-- A-запись `mipsy` в зоне `mskacademy.ru` (панель reg.ru) → `91.197.99.37`.
-- nginx: `/etc/nginx/sites-available/mipsy.conf` + симлинк в `sites-enabled` — по образцу соседних сайтов (snippets `security-headers` и `proxy-nextjs`, `limit_req zone=req_limit`), проксирует на `127.0.0.1:8081`.
-- Сертификат Let's Encrypt выпущен certbot'ом (`certbot --nginx -d mipsy.mskacademy.ru --redirect`), продление автоматическое. HTTP отдаёт 301 на HTTPS.
+- Основной домен — `psyo.ru` (и `www.psyo.ru`), A-записи → `91.197.99.37`.
+- nginx: `/etc/nginx/sites-available/psyo.ru.conf` + симлинк в `sites-enabled` — по образцу соседних сайтов (snippets `security-headers` и `proxy-nextjs`, `limit_req zone=req_limit`), проксирует на `127.0.0.1:8081`. `www.psyo.ru` обслуживается тем же блоком и не редиректит на основной адрес.
+- Сертификат Let's Encrypt `psyo.ru` (домены `psyo.ru`, `www.psyo.ru`) выпущен certbot'ом с `--redirect`, продление автоматическое. HTTP отдаёт 301 на HTTPS.
 - Контейнер слушает **только 127.0.0.1:8081** — снаружи порт закрыт, весь трафик идёт через nginx по HTTPS.
-- Домен временный: `mipsy.mskacademy.ru` — поддомен чужого бренда. Перед платным трафиком стоит взять собственный домен (`mipsy.ru` на момент проверки 2026-08-12 свободен) — тогда достаточно повторить два шага: A-запись и `certbot --nginx -d <домен>`.
+- Старый адрес `mipsy.mskacademy.ru` (поддомен чужого бренда, на нём прототип жил до переезда) оставлен ради старых ссылок из писем: `/etc/nginx/sites-available/mipsy.conf` отвечает 301 на `https://psyo.ru$request_uri`, путь сохраняется. Сертификат для него certbot продлевает отдельно. Если он когда-нибудь станет не нужен, достаточно убрать симлинк `mipsy.conf` и сертификат (`certbot delete --cert-name mipsy.mskacademy.ru`).
 
 ## Устройство
 
@@ -17,18 +17,18 @@
 - БД: SQLite в volume `/root/mipsy-data` на хосте (`/app/data/mipsy.db` в контейнере) — переживает пересборки.
 - Админка живёт на `/admin` (бывший `/op`, старые адреса редиректят). Общего пароля больше нет: админ входит как все — по коду с почты, а роль лежит на аккаунте (`accounts.is_admin`). Первого админа назначает `-e ADMIN_EMAILS=адрес[,адрес]` — этим почтам роль даётся без записи в базе; дальше роли раздаются со страницы `/admin/team`.
 - `-e SESSION_SECRET=…` — секрет подписи сессий кабинетов; после его смены все входы слетают и людям придётся войти заново. Для совместимости со старыми установками, где секретом был пароль оператора, поддерживается запасной `OPERATOR_PASSWORD` — если задан только он, сессии остаются живыми.
-- `-e SITE_URL=https://mipsy.mskacademy.ru` — подставляется в ссылки внутри писем и SMS.
+- `-e SITE_URL=https://psyo.ru` — подставляется в ссылки внутри писем и SMS, в ссылки календаря и в адреса возврата после оплаты. В коде запасным значением пока стоит старый `https://mipsy.mskacademy.ru`, поэтому переменная в `/root/mipsy-run.sh` обязательна.
 - `-e ALLOW_INDEXING=1` — открыть сайт поисковикам. Без переменной индексация закрыта целиком: `robots.txt` отдаёт `Disallow: /`, на каждой странице `noindex, nofollow` (`src/lib/indexing.ts`). С переменной — открыты публичные страницы, кабинеты, вход, анкеты и `/uploads` закрыты всегда, в `robots.txt` появляется ссылка на `sitemap.xml`. Сканы дипломов (`/uploads`) отдаются с `X-Robots-Tag: noindex` при любом значении.
 - Адреса публичных страниц: `/psihologi` (каталог), `/psihologi/<slug>` (профиль), `/psihologam` (для психологов). Старые `/catalog`, `/p/<slug>`, `/psy` отвечают постоянным редиректом (`next.config.ts`).
 - SMS: `-e SMS_LOGIN=… -e SMS_PASSWORD=… [-e SMS_SENDER=…]` (провайдер smsc.ru). Без них уведомления копятся в `/admin/notifications`, админ отправляет вручную.
 - Оплаты (тестовый контур, два провайдера параллельно — выбираем один):
   `-e YOOKASSA_SHOP_ID=… -e YOOKASSA_SECRET_KEY=test_…` (тестовый магазин:
   https://yookassa.ru/joinups?createTestShop=true, ключ в ЛК → Интеграция → Ключи API;
-  там же указать URL уведомлений `https://mipsy.mskacademy.ru/api/payments/yookassa`,
+  там же указать URL уведомлений `https://psyo.ru/api/payments/yookassa`,
   события payment.succeeded и payment.canceled) и
   `-e CLOUDPAYMENTS_PUBLIC_ID=pk_… -e CLOUDPAYMENTS_API_SECRET=…` (ЛК CloudPayments →
   Сайты: Public ID и API Secret; в настройках уведомлений включить check и pay на
-  `https://mipsy.mskacademy.ru/api/payments/cloudpayments`, формат по умолчанию,
+  `https://psyo.ru/api/payments/cloudpayments`, формат по умолчанию,
   HMAC включён). Без переменных кнопки оплаты в кабинете клиента не показываются.
   Тестовые карты: ЮKassa `5555 5555 5555 4477`, CloudPayments `4242 4242 4242 4242`
   (любой срок в будущем, любой CVV).
@@ -40,7 +40,21 @@
 
 ## Мониторинг и алерты
 
-`/root/mipsy-healthcheck.sh` (исходник — `scripts/healthcheck.sh`) раз в 5 минут по крону дёргает `/api/health` (отвечает приложение + читается база) и считает новые ошибки в журнале за час. Лог — `/var/log/mipsy-health.log`. Письма-алерты уходят, только если в `/root/mipsy-alert-email` записан адрес; файла нет — алерты остаются в логе. Журнал ошибок приложения виден админу в `/admin/errors`, именной журнал действий админов — в `/admin/audit`.
+`/root/mipsy-healthcheck.sh` (исходник — `scripts/healthcheck.sh`) раз в 5 минут по крону дёргает `https://psyo.ru/api/health` (отвечает приложение + читается база) и считает новые ошибки в журнале за час. Лог — `/var/log/mipsy-health.log`, состояние — `/root/mipsy-health.state` (`ok`/`down`, письмо уходит только при смене). Письма-алерты уходят, только если в `/root/mipsy-alert-email` записан адрес; файла нет — алерты остаются в логе. Журнал ошибок приложения виден админу в `/admin/errors`, именной журнал действий админов — в `/admin/audit`.
+
+Письмо отправляет `curl` прямо с хоста (SMTP с STARTTLS, обязательный TLS), без контейнера: в standalone-образе нет nodemailer, а при аварии контейнер может лежать. SMTP-настройки скрипт берёт из `docker inspect mipsy` (видит и остановленный контейнер), если контейнера нет — из `/root/mipsy-run.sh`. Пароль передаётся curl'у через stdin, в списке процессов его не видно. Проверка без отправки:
+
+```bash
+DRY_RUN=1 /root/mipsy-healthcheck.sh   # письмо печатается в консоль, а не уходит
+```
+
+Учтите, что сухой прогон всё равно делает настоящую проверку и обновляет файлы состояния. Письмо при этом собирается, только если состояние сменилось.
+
+После правки `scripts/healthcheck.sh` скрипт на сервере обновляется руками (scp не работает, см. «Заметки»):
+
+```bash
+ssh -i /root/.ssh/id_ed25519_vps root@91.197.99.37 'cat > /root/mipsy-healthcheck.sh' < scripts/healthcheck.sh
+```
 
 ## Вход в кабинеты
 
